@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Guess Who — Live Scoreboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Space+Mono:wght@400;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    --ink: #14192B;
+    --ink-2: #1E2540;
+    --ink-3: #2A3350;
+    --paper: #FBF3E7;
+    --gold: #D4AF6A;
+    --gold-bright: #E8C888;
+    --blush: #E8AEB0;
+    --dusty-blue: #7E9BB8;
+    --sage: #8FA888;
+    --text-soft: rgba(251,243,231,0.65);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--ink);
+    color: var(--paper);
+    font-family: 'Inter', system-ui, sans-serif;
+    min-height: 100vh;
+    padding: 32px 16px 60px;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+
+  .masthead { text-align: center; margin-bottom: 28px; }
+  .masthead h1 {
+    font-family: 'Playfair Display', serif;
+    font-style: italic;
+    font-weight: 700;
+    font-size: clamp(2rem, 6vw, 2.9rem);
+    margin: 0 0 4px;
+    letter-spacing: 0.5px;
+  }
+  .masthead h1 .amp { color: var(--gold); font-style: italic; }
+  .masthead p { margin: 0; color: var(--text-soft); font-size: 0.9rem; letter-spacing: 0.06em; text-transform: uppercase; }
+
+  .gamecode {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    margin: 18px auto 0; max-width: 380px;
+  }
+  .gamecode label { font-size: 0.75rem; color: var(--text-soft); white-space: nowrap; }
+  .gamecode input {
+    flex: 1; background: var(--ink-2); border: 1px solid var(--ink-3);
+    color: var(--gold-bright); font-family: 'Space Mono', monospace; font-size: 0.85rem;
+    padding: 8px 10px; border-radius: 4px;
+  }
+  .gamecode input:focus { outline: none; border-color: var(--gold); }
+
+  .tabs {
+    display: flex; gap: 10px; margin: 26px 0 22px; justify-content: center; flex-wrap: wrap;
+  }
+  .tab {
+    position: relative;
+    background: var(--ink-2);
+    border: 1px dashed var(--ink-3);
+    color: var(--text-soft);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.78rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    padding: 10px 18px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .tab::before, .tab::after {
+    content: ""; position: absolute; top: 50%; width: 10px; height: 10px;
+    background: var(--ink); border-radius: 50%; transform: translateY(-50%);
+  }
+  .tab::before { left: -5px; }
+  .tab::after { right: -5px; }
+  .tab.active { background: var(--gold); color: var(--ink); border-color: var(--gold); font-weight: 700; }
+  .tab:hover:not(.active) { border-color: var(--gold); color: var(--gold-bright); }
+
+  .panel { display: none; }
+  .panel.active { display: block; animation: fadeIn 0.25s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px);} to { opacity: 1; transform: translateY(0);} }
+
+  .card {
+    background: var(--paper); color: var(--ink);
+    border-radius: 10px; padding: 24px 22px; margin-bottom: 16px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+  }
+  .card h2 { font-family: 'Playfair Display', serif; font-size: 1.3rem; margin: 0 0 4px; }
+  .card .sub { color: #6b6455; font-size: 0.85rem; margin: 0 0 18px; }
+
+  .field { margin-bottom: 14px; }
+  .field label { display:block; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: #8a7f68; margin-bottom: 5px; }
+  .field input[type=text] {
+    width: 100%; padding: 10px 12px; border-radius: 6px; border: 1px solid #d9cdb4;
+    font-family: 'Inter', sans-serif; font-size: 0.95rem; background: #fff;
+  }
+  .field input:focus { outline: none; border-color: var(--gold); }
+
+  .names-row { display: flex; gap: 12px; }
+  .names-row .field { flex: 1; }
+
+  .qrow { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #e7dcc5; }
+  .qrow:last-child { border-bottom: none; }
+  .qrow .qtext { flex: 1; font-size: 0.92rem; }
+  .toggle-group { display: flex; gap: 6px; }
+  .toggle-btn {
+    font-family: 'Space Mono', monospace; font-size: 0.72rem; text-transform: uppercase;
+    padding: 6px 12px; border-radius: 20px; border: 1.5px solid #d9cdb4; background: #fff;
+    cursor: pointer; color: #6b6455; transition: all 0.12s ease;
+  }
+  .toggle-btn.bride.selected { background: var(--blush); border-color: var(--blush); color: #4a1e20; }
+  .toggle-btn.groom.selected { background: var(--dusty-blue); border-color: var(--dusty-blue); color: #142230; }
+  .toggle-btn:hover:not(.selected) { border-color: var(--gold); }
+
+  .add-q { display: flex; gap: 8px; margin-top: 14px; }
+  .add-q input { flex: 1; }
+  .btn {
+    font-family: 'Space Mono', monospace; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em;
+    padding: 10px 18px; border-radius: 6px; border: none; cursor: pointer;
+    background: var(--ink); color: var(--gold-bright); font-weight: 700; transition: transform 0.1s ease;
+  }
+  .btn:hover { transform: translateY(-1px); }
+  .btn:active { transform: translateY(0); }
+  .btn.secondary { background: transparent; border: 1.5px solid var(--ink); color: var(--ink); }
+  .btn.danger { background: #8c3d33; color: #fff; }
+  .btn.small { padding: 7px 12px; font-size: 0.7rem; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+  .status-msg { font-family: 'Space Mono', monospace; font-size: 0.78rem; margin-top: 12px; min-height: 18px; }
+  .status-msg.ok { color: #3f6b3f; }
+  .status-msg.err { color: #8c3d33; }
+
+  .remove-x { cursor: pointer; color: #b08f6a; font-size: 0.8rem; padding: 0 4px; }
+  .remove-x:hover { color: #8c3d33; }
+
+  .board-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; color: var(--paper); }
+  .board-header h2 { font-family: 'Playfair Display', serif; font-style: italic; margin: 0; font-size: 1.4rem; }
+  .board-header .live-dot {
+    display: inline-flex; align-items: center; gap: 6px; font-family: 'Space Mono', monospace;
+    font-size: 0.72rem; color: var(--sage); text-transform: uppercase; letter-spacing: 0.08em;
+  }
+  .live-dot .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--sage); animation: pulse 1.4s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.25; } }
+
+  .leaderboard { display: flex; flex-direction: column; gap: 8px; }
+  .lb-row {
+    display: grid; grid-template-columns: 36px 1fr auto; align-items: center; gap: 14px;
+    background: var(--ink-2); border: 1px solid var(--ink-3); border-radius: 8px; padding: 12px 16px;
+  }
+  .lb-row.rank-1 { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
+  .lb-rank { font-family: 'Space Mono', monospace; color: var(--text-soft); font-size: 0.9rem; }
+  .lb-row.rank-1 .lb-rank { color: var(--gold); font-weight: 700; }
+  .lb-name { font-size: 0.95rem; font-weight: 500; }
+  .lb-score-flap { perspective: 300px; }
+  .lb-score {
+    font-family: 'Space Mono', monospace; font-size: 1.3rem; font-weight: 700; color: var(--gold-bright);
+    background: var(--ink); padding: 6px 14px; border-radius: 5px; min-width: 56px; text-align: center;
+    transform-style: preserve-3d;
+  }
+  .lb-score.flip { animation: flap 0.5s ease; }
+  @keyframes flap {
+    0% { transform: rotateX(0deg); }
+    45% { transform: rotateX(90deg); }
+    55% { transform: rotateX(-90deg); }
+    100% { transform: rotateX(0deg); }
+  }
+  .empty-board {
+    text-align: center; color: var(--text-soft); padding: 40px 20px;
+    font-family: 'Space Mono', monospace; font-size: 0.85rem; border: 1px dashed var(--ink-3); border-radius: 8px;
+  }
+  .board-footer { text-align: center; margin-top: 16px; color: var(--text-soft); font-size: 0.75rem; font-family: 'Space Mono', monospace; }
+
+  .join-confirm {
+    background: var(--sage); color: #1c2b1c; padding: 14px 16px; border-radius: 8px;
+    font-family: 'Space Mono', monospace; font-size: 0.85rem; margin-top: 14px;
+  }
+  .config-warning {
+    background: #8c3d33; color: #fff; padding: 12px 16px; border-radius: 8px;
+    font-family: 'Space Mono', monospace; font-size: 0.78rem; margin-bottom: 20px; text-align: center;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .lb-score.flip, .live-dot .dot, .panel.active { animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="masthead">
+    <h1>Guess Who <span class="amp">&</span> Score</h1>
+    <p>Bride or Groom — Live Party Edition</p>
+  </div>
+
+  <div id="configWarning"></div>
+
+  <div class="gamecode">
+    <label for="gamecode">Game code</label>
+    <input type="text" id="gamecode" value="demo-wedding" spellcheck="false">
+  </div>
+
+  <p style="text-align:center; color: var(--text-soft); font-size: 0.78rem; font-family:'Space Mono',monospace; margin: 0 0 18px;">
+    🔒 Keep this link private — this is where you set the answer key. Only share the <strong>guest link</strong> with your party.
+  </p>
+
+  <div class="panel active" id="panel-host">
+    <div class="card">
+      <h2>Set the answer key</h2>
+      <p class="sub">Bride & groom fill this in privately before the party. Guests never see the correct answers — just the scoreboard.</p>
+
+      <div class="names-row">
+        <div class="field">
+          <label>Bride's name</label>
+          <input type="text" id="brideName" placeholder="e.g. Maya">
+        </div>
+        <div class="field">
+          <label>Groom's name</label>
+          <input type="text" id="groomName" placeholder="e.g. Theo">
+        </div>
+      </div>
+
+      <div id="hostQuestions"></div>
+
+      <div class="add-q">
+        <input type="text" id="newQText" placeholder="Add a custom question…">
+        <button class="btn secondary small" id="addQBtn">+ Add</button>
+      </div>
+
+      <div class="actions">
+        <button class="btn" id="saveKeyBtn">Save answer key</button>
+        <button class="btn danger" id="resetBtn">Reset this game</button>
+      </div>
+      <div class="status-msg" id="hostStatus"></div>
+    </div>
+  </div>
+
+  <p style="text-align:center; margin-top: 20px;">
+    <a href="/" style="color: var(--gold); font-family:'Space Mono',monospace; font-size: 0.8rem; text-decoration: none; border-bottom: 1px dashed var(--gold); padding-bottom: 2px;">→ Open the guest &amp; scoreboard link</a>
+  </p>
+
+</div>
+
+<script>
+// ============================================
+// STEP 1 OF SETUP: paste your Supabase values here
+// Find these in Supabase → Settings → API
+// ============================================
+const SUPABASE_URL = 'https://bzefzndzynphnwugswpe.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_TrwGJ9F0uMWQY-17yEorjw_zUnhlMnQ';
+// ============================================
+
+let sb = null;
+const configured = !SUPABASE_URL.includes('PASTE_') && !SUPABASE_ANON_KEY.includes('PASTE_');
+if (configured) {
+  sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+} else {
+  document.getElementById('configWarning').innerHTML =
+    '<div class="config-warning">⚠️ Not connected yet — open this file in a text editor and paste your Supabase URL + key at the top of the &lt;script&gt; section.</div>';
+}
+
+// If the link is host.html?game=sarah-john, automatically use that game code.
+const params = new URLSearchParams(window.location.search);
+const gameFromLink = params.get('game');
+if (gameFromLink) {
+  document.getElementById('gamecode').value = gameFromLink;
+}
+
+const DEFAULT_QUESTIONS = [
+  "Who said 'I love you' first?",
+  "Who made the first move?",
+  "Who is the better cook?",
+  "Who takes longer to get ready?",
+  "Who is the messy one?",
+  "Who's the bigger spender?",
+  "Who is more romantic?",
+  "Who controls the TV remote?"
+];
+
+let state = {
+  hostDraftQuestions: DEFAULT_QUESTIONS.map((t, i) => ({ id: 'q' + i, text: t, answer: 'bride' })),
+  currentGuestKey: null,
+  lastScores: {}
+};
+
+function gameCode() { return (document.getElementById('gamecode').value || 'demo-wedding').trim().toLowerCase(); }
+
+function localStorageKey(code) {
+  return 'guess-who-host-' + code;
+}
+
+function saveBackup(code, bride, groom, questions) {
+  localStorage.setItem(localStorageKey(code), JSON.stringify({ bride, groom, questions }));
+}
+
+function loadBackup(code) {
+  const saved = localStorage.getItem(localStorageKey(code));
+  return saved ? JSON.parse(saved) : null;
+}
+
+async function loadSavedGame(showMessage = true) {
+  const code = gameCode();
+
+  if (!configured) {
+    const backup = loadBackup(code);
+    if (backup) {
+      document.getElementById('brideName').value = backup.bride || '';
+      document.getElementById('groomName').value = backup.groom || '';
+      state.hostDraftQuestions = Array.isArray(backup.questions) && backup.questions.length
+        ? backup.questions
+        : DEFAULT_QUESTIONS.map((t, i) => ({ id: 'q' + i, text: t, answer: 'bride' }));
+      renderHostQuestions();
+      if (showMessage) setStatus('hostStatus', 'Loaded saved setup from this browser.', true);
+    }
+    return;
+  }
+
+  try {
+    if (showMessage) setStatus('hostStatus', 'Loading saved game…', true);
+
+    const { data, error } = await sb
+      .from('games')
+      .select('bride,groom,questions')
+      .eq('code', code)
+      .maybeSingle();
+
+    if (error) throw error;
+
+    if (data) {
+      document.getElementById('brideName').value = data.bride || '';
+      document.getElementById('groomName').value = data.groom || '';
+      state.hostDraftQuestions = Array.isArray(data.questions) && data.questions.length
+        ? data.questions
+        : DEFAULT_QUESTIONS.map((t, i) => ({ id: 'q' + i, text: t, answer: 'bride' }));
+      renderHostQuestions();
+      saveBackup(code, data.bride || '', data.groom || '', state.hostDraftQuestions);
+      if (showMessage) setStatus('hostStatus', `Loaded saved game "${code}".`, true);
+    } else {
+      const backup = loadBackup(code);
+      if (backup) {
+        document.getElementById('brideName').value = backup.bride || '';
+        document.getElementById('groomName').value = backup.groom || '';
+        state.hostDraftQuestions = Array.isArray(backup.questions) && backup.questions.length
+          ? backup.questions
+          : DEFAULT_QUESTIONS.map((t, i) => ({ id: 'q' + i, text: t, answer: 'bride' }));
+        renderHostQuestions();
+        if (showMessage) setStatus('hostStatus', 'No online save found, but I loaded your browser backup.', true);
+      } else if (showMessage) {
+        setStatus('hostStatus', `No saved game found for "${code}" yet. Edit and click Save.`, true);
+      }
+    }
+  } catch (e) {
+    const backup = loadBackup(code);
+    if (backup) {
+      document.getElementById('brideName').value = backup.bride || '';
+      document.getElementById('groomName').value = backup.groom || '';
+      state.hostDraftQuestions = Array.isArray(backup.questions) && backup.questions.length
+        ? backup.questions
+        : DEFAULT_QUESTIONS.map((t, i) => ({ id: 'q' + i, text: t, answer: 'bride' }));
+      renderHostQuestions();
+      setStatus('hostStatus', 'Online load failed, but I loaded your browser backup.', true);
+    } else {
+      setStatus('hostStatus', 'Could not load saved game — ' + (e.message || 'check your connection'), false);
+    }
+  }
+}
+
+function renderHostQuestions() {
+  const container = document.getElementById('hostQuestions');
+  container.innerHTML = '';
+  state.hostDraftQuestions.forEach((q, idx) => {
+    const row = document.createElement('div');
+    row.className = 'qrow';
+    row.innerHTML = `
+      <span class="qtext">${idx + 1}. ${escapeHtml(q.text)}</span>
+      <div class="toggle-group">
+        <button type="button" class="toggle-btn bride ${q.answer === 'bride' ? 'selected' : ''}" data-idx="${idx}" data-val="bride">Bride</button>
+        <button type="button" class="toggle-btn groom ${q.answer === 'groom' ? 'selected' : ''}" data-idx="${idx}" data-val="groom">Groom</button>
+      </div>
+      <span class="remove-x" data-remove="${idx}">✕</span>
+    `;
+    container.appendChild(row);
+  });
+  container.querySelectorAll('.toggle-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.hostDraftQuestions[+btn.dataset.idx].answer = btn.dataset.val;
+      renderHostQuestions();
+    });
+  });
+  container.querySelectorAll('[data-remove]').forEach(el => {
+    el.addEventListener('click', () => {
+      state.hostDraftQuestions.splice(+el.dataset.remove, 1);
+      renderHostQuestions();
+    });
+  });
+}
+renderHostQuestions();
+
+// When the host page opens, bring back the saved questionnaire automatically.
+loadSavedGame(false);
+
+// If the buyer changes the game code, load that saved game too.
+document.getElementById('gamecode').addEventListener('change', () => loadSavedGame(true));
+
+document.getElementById('addQBtn').addEventListener('click', () => {
+  const input = document.getElementById('newQText');
+  const text = input.value.trim();
+  if (!text) return;
+  state.hostDraftQuestions.push({ id: 'q' + Date.now(), text, answer: 'bride' });
+  input.value = '';
+  renderHostQuestions();
+});
+
+function setStatus(elId, msg, ok) {
+  const el = document.getElementById(elId);
+  el.textContent = msg;
+  el.className = 'status-msg ' + (ok ? 'ok' : 'err');
+}
+
+document.getElementById('saveKeyBtn').addEventListener('click', async () => {
+  if (!configured) { setStatus('hostStatus', 'Connect Supabase first (see the warning banner above).', false); return; }
+  const code = gameCode();
+  const bride = document.getElementById('brideName').value.trim() || 'Bride';
+  const groom = document.getElementById('groomName').value.trim() || 'Groom';
+  if (state.hostDraftQuestions.length === 0) { setStatus('hostStatus', 'Add at least one question first.', false); return; }
+
+  try {
+    const { error } = await sb.from('games').upsert({
+      code, bride, groom, questions: state.hostDraftQuestions
+    });
+    if (error) throw error;
+    saveBackup(code, bride, groom, state.hostDraftQuestions);
+    setStatus('hostStatus', `Saved! You can close this page and come back later. Game code: "${code}".`, true);
+  } catch (e) {
+    setStatus('hostStatus', 'Could not save — ' + (e.message || 'check your connection'), false);
+  }
+});
+
+document.getElementById('resetBtn').addEventListener('click', async () => {
+  if (!configured) return;
+  const code = gameCode();
+  if (!confirm(`Reset all guesses and the answer key for "${code}"? This can't be undone.`)) return;
+  try {
+    await sb.from('guesses').delete().eq('game_code', code);
+    await sb.from('games').delete().eq('code', code);
+    localStorage.removeItem(localStorageKey(code));
+    state.lastScores = {};
+    setStatus('hostStatus', 'Game reset. Set a new answer key whenever you\'re ready.', true);
+  } catch (e) {
+    setStatus('hostStatus', 'Reset failed — try again.', false);
+  }
+});
+
+function escapeHtml(str) {
+  const d = document.createElement('div');
+  d.textContent = str;
+  return d.innerHTML;
+}
+</script>
+</body>
+</html>
