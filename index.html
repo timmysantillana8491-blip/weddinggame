@@ -65,7 +65,7 @@
   .wrap::after {
     bottom: clamp(18px, 5vw, 38px);
     height: clamp(95px, 20vw, 154px);
-    background-position: bottom center;
+    background-position: calc(50% + clamp(10px, 2vw, 16px)) bottom;
     opacity: 0.95;
   }
 
